@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新車価格シミュレーター</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --ink: #1a2433; --sub: #66758c;
+    --accent: #1f5fbf; --accent-light: #e8f0fc; --ok: #1f8a4c; --warn: #c2410c;
+    --border: #dde4ee;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; background: var(--bg); color: var(--ink); padding: 20px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--sub); font-size: 12px; margin-bottom: 16px; }
+  .layout { display: grid; grid-template-columns: 1fr 380px; gap: 16px; max-width: 1200px; margin: 0 auto; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sticky { position: static !important; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin-bottom: 10px; color: var(--ink); border-left: 4px solid var(--accent); padding-left: 8px; }
+  .grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grade { border: 2px solid var(--border); border-radius: 8px; padding: 10px; cursor: pointer; text-align: center; transition: .15s; }
+  .grade.active { border-color: var(--accent); background: var(--accent-light); }
+  .grade .gname { font-weight: 700; font-size: 14px; }
+  .grade .gcost { font-size: 12px; color: var(--sub); margin-top: 4px; }
+  .cat { margin-bottom: 12px; }
+  .cat-name { font-size: 12px; font-weight: 700; color: var(--sub); margin-bottom: 6px; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; cursor: pointer; transition: .15s; }
+  .opt:hover { background: #fafbfd; }
+  .opt.selected { border-color: var(--accent); background: var(--accent-light); }
+  .opt.disabled { opacity: .45; cursor: not-allowed; }
+  .opt input { pointer-events: none; }
+  .opt .oname { flex: 1; font-size: 13px; }
+  .opt .onote { font-size: 11px; color: var(--warn); }
+  .opt .ocost { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--sub); }
+  .sticky { position: sticky; top: 12px; }
+  .price-big { font-size: 30px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-variant-numeric: tabular-nums; }
+  .row.total { border-bottom: none; font-weight: 700; }
+  .row .lbl { color: var(--sub); }
+  .methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .method { border: 2px solid var(--border); border-radius: 8px; padding: 8px 4px; text-align: center; font-size: 12px; cursor: pointer; }
+  .method.active { border-color: var(--accent); background: var(--accent-light); font-weight: 700; }
+  .ctrl { margin: 10px 0; }
+  .ctrl label { font-size: 12px; color: var(--sub); display: flex; justify-content: space-between; }
+  .ctrl input[type=range] { width: 100%; }
+  .ctrl input[type=number] { width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+  .bar { display: flex; height: 18px; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .bar div { height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--sub); }
+  .legend span::before { content: "■ "; }
+  .compare-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .compare-table th, .compare-table td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  .compare-table th:first-child, .compare-table td:first-child { text-align: left; }
+  .compare-table tr.current { background: var(--accent-light); font-weight: 700; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--accent-light); color: var(--accent); margin-left: 6px; }
+  .profit-pos { color: var(--ok); } .profit-warn { color: var(--warn); }
+  .full { max-width: 1200px; margin: 0 auto; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .chart-box { border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  .chart-box .ctitle { font-size: 12px; font-weight: 700; color: var(--sub); margin-bottom: 4px; }
+  .chart-box svg { width: 100%; height: auto; display: block; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 10px 0; }
+  .stat { background: #fafbfd; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .stat .slabel { font-size: 11px; color: var(--sub); }
+  .stat .svalue { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .ssub { font-size: 11px; color: var(--sub); }
+  .elast-ctrl { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .elast-ctrl .ctrl { flex: 1; min-width: 220px; margin: 0; }
+  .btn { padding: 7px 14px; border: 1px solid var(--border); background: #fff; border-radius: 8px; cursor: pointer; font-size: 12px; }
+  .btn:hover { background: var(--accent-light); }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div>
+    <h1>新車価格シミュレーター <span class="pill">ダミーデータ版</span></h1>
+    <div class="sub">グレードとオプションを選ぶと原価が累積され、利益方式別に販売価格を試算します。</div>
+
+    <div class="card">
+      <h2>車種選択</h2>
+      <div class="grades" id="models"></div>
+    </div>
+
+    <div class="card">
+      <h2>グレード選択</h2>
+      <div class="grades" id="grades"></div>
+    </div>
+
+    <div class="card">
+      <h2>オプション選択</h2>
+      <div id="options"></div>
+    </div>
+  </div>
+
+  <div class="sticky">
+    <div class="card">
+      <h2>販売価格（税抜）</h2>
+      <div class="price-big" id="finalPrice">—</div>
+      <div class="sub" id="priceNote"></div>
+
+      <div class="methods" id="methods"></div>
+      <div id="methodCtrl"></div>
+
+      <div class="row"><span class="lbl">車両原価（ベース）</span><span id="baseCost"></span></div>
+      <div class="row"><span class="lbl">オプション原価合計</span><span id="optCost"></span></div>
+      <div class="row"><span class="lbl">物流・間接費 (8%)</span><span id="indirectCost"></span></div>
+      <div class="row total"><span class="lbl">総原価</span><span id="totalCost"></span></div>
+      <div class="row total"><span class="lbl">1台あたり利益</span><span id="profit"></span></div>
+      <div class="row"><span class="lbl">実効利益率（対価格）</span><span id="marginPct"></span></div>
+
+      <div class="bar" id="costBar"></div>
+      <div class="legend">
+        <span style="color:#1f5fbf">ベース原価</span>
+        <span style="color:#5a8fd9">オプション</span>
+        <span style="color:#9bb8e8">間接費</span>
+        <span style="color:#1f8a4c">利益</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>利益方式の比較</h2>
+      <table class="compare-table" id="compareTable"></table>
+    </div>
+  </div>
+</div>
+
+<div class="full">
+  <div class="card">
+    <h2>価格弾力性分析 — データが溜まるほど見えてくる <span class="pill">ダミー販売実績</span></h2>
+    <div class="sub">過去の月次販売実績（価格×台数）から需要の価格弾力性を回帰推定します。スライダーでデータ蓄積期間を変えると、推定の信頼区間が狭まっていく様子を確認できます。</div>
+
+    <div class="elast-ctrl">
+      <div class="ctrl">
+        <label><span>蓄積データ量</span><strong id="monthsLabel"></strong></label>
+        <input type="range" min="4" max="60" step="1" value="8" id="monthsSlider"
+          oninput="elast.months=+this.value; renderElasticity()">
+      </div>
+      <button class="btn" onclick="elast.months=Math.min(60,elast.months+1); document.getElementById('monthsSlider').value=elast.months; renderElasticity()">＋1ヶ月分のデータを追加</button>
+      <button class="btn" onclick="elast.seed++; genData(); renderElasticity()">別のデータセットを生成</button>
+    </div>
+
+    <div class="stats" id="elastStats"></div>
+    <div class="charts" id="elastCharts"></div>
+    <div class="sub" style="margin-top:8px" id="elastNote"></div>
+  </div>
+</div>
+
+<div class="full">
+  <div class="card">
+    <h2>構成価値分析 — 同じ価格でも「中身」で売れ行きが変わる <span class="pill">顧客価値モデル</span></h2>
+    <div class="sub">各パーツには原価と別に「顧客が感じる価値（WTP）」があります。構成の価値合計と価格の差（価値余剰）が大きいほど売れる、という需要モデルで予測します。</div>
+    <div class="stats" id="valueStats"></div>
+    <div class="charts" id="valueCharts"></div>
+    <table class="compare-table" id="configCompare" style="margin-top:12px"></table>
+    <div class="sub" style="margin-top:8px" id="valueNote"></div>
+  </div>
+</div>
+
+<script>
+// ===== ダミーデータ =====
+// value = 顧客が感じる価値（WTP、ダミー）。原価より高い装備ほど「載せ得」
+// q0: 需要規模 / sigma: 価格感応度(小さいほど敏感) / trueElast: 実績シミュレーションの真の弾力性
+// costMult/valueMult: 車種によるオプション原価・価値の倍率
+const MODELS = [
+  { id: "kei", name: "軽自動車A", q0: 900, sigma: 350000, basePrice: 1400000, competitor: 1580000, trueElast: -4.0, costMult: 0.7, valueMult: 0.7,
+    grades: [
+      { id: "base", name: "S",       cost:  900000, value: 1280000, desc: "ベースグレード" },
+      { id: "mid",  name: "G",       cost: 1020000, value: 1450000, desc: "中間グレード" },
+      { id: "high", name: "Gターボ", cost: 1150000, value: 1640000, desc: "上位グレード" },
+    ]},
+  { id: "b", name: "乗用車B", q0: 420, sigma: 650000, basePrice: 2000000, competitor: 2780000, trueElast: -3.0, costMult: 1.0, valueMult: 1.0,
+    grades: [
+      { id: "base", name: "Standard", cost: 1450000, value: 2050000, desc: "ベースグレード" },
+      { id: "mid",  name: "Touring",  cost: 1680000, value: 2350000, desc: "中間グレード" },
+      { id: "high", name: "Premium",  cost: 1950000, value: 2700000, desc: "上位グレード" },
+    ]},
+  { id: "suv", name: "SUV C", q0: 250, sigma: 1300000, basePrice: 3250000, competitor: 3980000, trueElast: -2.5, costMult: 1.25, valueMult: 1.3,
+    grades: [
+      { id: "base", name: "Base",      cost: 2200000, value: 3050000, desc: "ベースグレード" },
+      { id: "mid",  name: "Adventure", cost: 2500000, value: 3450000, desc: "中間グレード" },
+      { id: "high", name: "Summit",    cost: 2850000, value: 3950000, desc: "上位グレード" },
+    ]},
+];
+
+// requires: 必要グレード / excludes: 排他 / models: 設定可能な車種（省略時は全車種）
+const OPTION_CATALOG = [
+  { cat: "内装", id: "leather",   name: "本革シート",            cost: 85000, value: 120000, requires: ["mid","high"], models: ["b","suv"] },
+  { cat: "内装", id: "halfLeather", name: "ハーフレザーシート",  cost: 45000, value: 60000, excludes: ["leather"] },
+  { cat: "内装", id: "heatedSeat", name: "シートヒーター",       cost: 18000, value: 35000 },
+  { cat: "内装", id: "ambient",   name: "アンビエントライト",    cost: 12000, value: 10000 },
+  { cat: "外装", id: "sunroof",   name: "パノラマサンルーフ",    cost: 95000, value: 80000, requires: ["mid","high"], models: ["b","suv"] },
+  { cat: "外装", id: "alloy19",   name: "19インチアルミ",        cost: 60000, value: 75000, excludes: ["alloy17"], models: ["b","suv"] },
+  { cat: "外装", id: "alloy17",   name: "17インチアルミ",        cost: 35000, value: 40000, excludes: ["alloy19"] },
+  { cat: "外装", id: "ledMatrix", name: "マトリクスLEDヘッドライト", cost: 55000, value: 70000 },
+  { cat: "安全装備", id: "adas",  name: "先進運転支援パッケージ", cost: 110000, value: 160000 },
+  { cat: "安全装備", id: "around", name: "アラウンドビューモニター", cost: 42000, value: 65000 },
+  { cat: "快適装備", id: "navi",  name: "大型ナビ + 通信ユニット", cost: 78000, value: 60000 },
+  { cat: "快適装備", id: "audio", name: "プレミアムオーディオ",   cost: 68000, value: 55000, requires: ["mid","high"], models: ["b","suv"] },
+  { cat: "快適装備", id: "powerGate", name: "電動テールゲート",  cost: 38000, value: 50000 },
+];
+
+const curModel = () => MODELS.find(m => m.id === state.model);
+const curGrades = () => curModel().grades;
+let CUR_OPTS = [];
+function rebuildOptions() {
+  const m = curModel();
+  CUR_OPTS = OPTION_CATALOG
+    .filter(o => !o.models || o.models.includes(m.id))
+    .map(o => ({ ...o,
+      cost: Math.round(o.cost * m.costMult / 1000) * 1000,
+      value: Math.round(o.value * m.valueMult / 1000) * 1000 }));
+}
+
+const INDIRECT_RATE = 0.08;       // 物流・間接費
+
+// ===== 状態 =====
+let state = {
+  model: "kei",
+  grade: "base",
+  selected: new Set(),
+  method: "margin",      // margin | fixed | competitor
+  marginPct: 18,         // 利益率%（対価格）
+  fixedProfit: 350000,   // 固定利益額
+  undercut: 3,           // 競合より何%安くするか
+};
+
+const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+const round1000 = n => Math.round(n / 1000) * 1000;
+
+// ===== 計算 =====
+function calc() {
+  const grade = curGrades().find(g => g.id === state.grade);
+  let optCost = 0;
+  state.selected.forEach(id => {
+    const o = CUR_OPTS.find(o => o.id === id);
+    if (o) optCost += o.cost;
+  });
+  const direct = grade.cost + optCost;
+  const indirect = direct * INDIRECT_RATE;
+  const totalCost = direct + indirect;
+
+  const prices = {
+    margin: round1000(totalCost / (1 - state.marginPct / 100)), // 価格ベース利益率
+    fixed: round1000(totalCost + state.fixedProfit),
+    competitor: round1000(curModel().competitor * (1 - state.undercut / 100)),
+  };
+  return { grade, optCost, indirect, totalCost, prices };
+}
+
+// ===== 描画 =====
+function renderModels() {
+  document.getElementById("models").innerHTML = MODELS.map(m => `
+    <div class="grade ${m.id === state.model ? "active" : ""}" onclick="setModel('${m.id}')">
+      <div class="gname">${m.name}</div>
+      <div class="gcost">基準価格帯 ${yen(m.basePrice)}<br>市場規模 月販${m.q0}台級</div>
+    </div>`).join("");
+}
+
+function renderGrades() {
+  document.getElementById("grades").innerHTML = curGrades().map(g => `
+    <div class="grade ${g.id === state.grade ? "active" : ""}" onclick="setGrade('${g.id}')">
+      <div class="gname">${g.name}</div>
+      <div class="gcost">${g.desc}<br>原価 ${yen(g.cost)}</div>
+    </div>`).join("");
+}
+
+function isAvailable(o) {
+  return !o.requires || o.requires.includes(state.grade);
+}
+
+function renderOptions() {
+  const cats = [...new Set(CUR_OPTS.map(o => o.cat))];
+  document.getElementById("options").innerHTML = cats.map(cat => `
+    <div class="cat">
+      <div class="cat-name">${cat}</div>
+      ${CUR_OPTS.filter(o => o.cat === cat).map(o => {
+        const avail = isAvailable(o);
+        const sel = state.selected.has(o.id);
+        const note = !avail ? `${curGrades()[1].name}以上` : "";
+        return `
+        <div class="opt ${sel ? "selected" : ""} ${avail ? "" : "disabled"}" onclick="${avail ? `toggle('${o.id}')` : ""}">
+          <input type="checkbox" ${sel ? "checked" : ""} ${avail ? "" : "disabled"}>
+          <span class="oname">${o.name} ${note ? `<span class="onote">※${note}</span>` : ""}</span>
+          <span class="ocost">原価+${yen(o.cost)}<br>
+            <span style="color:${o.value >= o.cost ? "var(--ok)" : "var(--warn)"}">価値 ${yen(o.value)}</span></span>
+        </div>`;
+      }).join("")}
+    </div>`).join("");
+}
+
+function renderMethods() {
+  const defs = [
+    { id: "margin", label: "利益率方式" },
+    { id: "fixed", label: "固定利益額" },
+    { id: "competitor", label: "競合基準" },
+  ];
+  document.getElementById("methods").innerHTML = defs.map(m =>
+    `<div class="method ${m.id === state.method ? "active" : ""}" onclick="setMethod('${m.id}')">${m.label}</div>`).join("");
+
+  const ctrl = document.getElementById("methodCtrl");
+  if (state.method === "margin") {
+    ctrl.innerHTML = `<div class="ctrl">
+      <label><span>利益率（対販売価格）</span><strong>${state.marginPct}%</strong></label>
+      <input type="range" min="5" max="35" step="1" value="${state.marginPct}"
+        oninput="state.marginPct=+this.value; update()">
+    </div>`;
+  } else if (state.method === "fixed") {
+    ctrl.innerHTML = `<div class="ctrl">
+      <label><span>1台あたり目標利益（円）</span></label>
+      <input type="number" step="10000" value="${state.fixedProfit}"
+        onchange="state.fixedProfit=+this.value; update()">
+    </div>`;
+  } else {
+    ctrl.innerHTML = `<div class="ctrl">
+      <label><span>競合想定価格 ${yen(curModel().competitor)} より安くする率</span><strong>${state.undercut}%</strong></label>
+      <input type="range" min="-5" max="15" step="0.5" value="${state.undercut}"
+        oninput="state.undercut=+this.value; update()">
+    </div>`;
+  }
+}
+
+function update() {
+  const r = calc();
+  const price = r.prices[state.method];
+  const profit = price - r.totalCost;
+  const marginPct = price > 0 ? (profit / price * 100) : 0;
+
+  document.getElementById("finalPrice").textContent = yen(price);
+  document.getElementById("priceNote").textContent = "1,000円単位に丸め / 税抜";
+  document.getElementById("baseCost").textContent = yen(r.grade.cost);
+  document.getElementById("optCost").textContent = yen(r.optCost) + `（${state.selected.size}件）`;
+  document.getElementById("indirectCost").textContent = yen(r.indirect);
+  document.getElementById("totalCost").textContent = yen(r.totalCost);
+  const profitEl = document.getElementById("profit");
+  profitEl.textContent = yen(profit);
+  profitEl.className = profit >= 0 ? "profit-pos" : "profit-warn";
+  document.getElementById("marginPct").textContent = marginPct.toFixed(1) + "%";
+
+  // 構成バー
+  const segs = [
+    [r.grade.cost, "#1f5fbf"], [r.optCost, "#5a8fd9"],
+    [r.indirect, "#9bb8e8"], [Math.max(profit, 0), "#1f8a4c"],
+  ];
+  document.getElementById("costBar").innerHTML = segs.map(([v, c]) =>
+    `<div style="width:${(v / price * 100).toFixed(1)}%; background:${c}"></div>`).join("");
+
+  // 比較表
+  const rows = [
+    ["margin", `利益率方式（${state.marginPct}%）`],
+    ["fixed", `固定利益額（${yen(state.fixedProfit)}）`],
+    ["competitor", `競合基準（-${state.undercut}%）`],
+  ];
+  document.getElementById("compareTable").innerHTML =
+    `<tr><th>方式</th><th>価格</th><th>利益</th><th>利益率</th></tr>` +
+    rows.map(([id, label]) => {
+      const p = r.prices[id], pf = p - r.totalCost;
+      return `<tr class="${id === state.method ? "current" : ""}">
+        <td>${label}</td><td>${yen(p)}</td>
+        <td class="${pf >= 0 ? "profit-pos" : "profit-warn"}">${yen(pf)}</td>
+        <td>${(pf / p * 100).toFixed(1)}%</td></tr>`;
+    }).join("");
+
+  renderMethods();
+}
+
+// ===== 操作 =====
+function setModel(id) {
+  state.model = id;
+  state.grade = "base";
+  state.selected = new Set();
+  rebuildOptions();
+  genData();
+  renderModels(); renderGrades(); renderOptions(); update();
+}
+
+function setGrade(id) {
+  state.grade = id;
+  // グレード非対応オプションを解除
+  state.selected.forEach(oid => {
+    const o = CUR_OPTS.find(o => o.id === oid);
+    if (o && !isAvailable(o)) state.selected.delete(oid);
+  });
+  renderGrades(); renderOptions(); update();
+}
+function toggle(id) {
+  const o = CUR_OPTS.find(o => o.id === id);
+  if (state.selected.has(id)) {
+    state.selected.delete(id);
+  } else {
+    // 排他オプションを解除
+    (o.excludes || []).forEach(ex => state.selected.delete(ex));
+    CUR_OPTS.forEach(other => {
+      if ((other.excludes || []).includes(id)) state.selected.delete(other.id);
+    });
+    state.selected.add(id);
+  }
+  renderOptions(); update();
+}
+function setMethod(id) { state.method = id; update(); }
+
+// ===== 価格弾力性分析（ダミー実績の生成と推定） =====
+// 真の弾力性・需要規模・基準価格は車種ごとに MODELS で定義
+const NOISE_SD = 0.18;          // 観測ノイズ（対数スケール）
+let elast = { months: 8, seed: 1 };
+let salesData = [];
+
+function mulberry32(a) { return function() { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(rng) { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+function genData() {
+  const m = curModel();
+  const rng = mulberry32(elast.seed * 9973 + MODELS.indexOf(m) * 7717);
+  salesData = [];
+  for (let mo = 0; mo < 60; mo++) {
+    const p = m.basePrice * (0.85 + 0.30 * rng()); // キャンペーン等で価格が月ごとに変動した想定
+    const q = m.q0 * Math.pow(p / m.basePrice, m.trueElast) * Math.exp(NOISE_SD * gauss(rng));
+    salesData.push({ month: mo + 1, p, q: Math.max(1, Math.round(q)) });
+  }
+}
+
+// log-log OLS: log(q) = a + b*log(p)
+function regress(data) {
+  const n = data.length;
+  const xs = data.map(d => Math.log(d.p)), ys = data.map(d => Math.log(d.q));
+  const mx = xs.reduce((s, v) => s + v, 0) / n, my = ys.reduce((s, v) => s + v, 0) / n;
+  let sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); }
+  const b = sxy / sxx, a = my - b * mx;
+  let sse = 0;
+  for (let i = 0; i < n; i++) { const e = ys[i] - (a + b * xs[i]); sse += e * e; }
+  const se = n > 2 ? Math.sqrt(sse / (n - 2) / sxx) : Infinity;
+  return { a, b, se, n };
+}
+
+const predictQ = (reg, p, bOverride) => Math.exp(reg.a + (bOverride ?? reg.b) * Math.log(p));
+// 利益最大化価格: p* = c * b/(b+1)（弾力性b < -1 のとき）
+const optimalPrice = (b, cost) => b < -1.02 ? cost * b / (b + 1) : null;
+
+function svgChart(title, w, h, inner) {
+  return `<div class="chart-box"><div class="ctitle">${title}</div>
+    <svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg></div>`;
+}
+function axis(w, h, pad) {
+  return `<line x1="${pad}" y1="${h - pad}" x2="${w - 8}" y2="${h - pad}" stroke="#cdd6e4"/>
+          <line x1="${pad}" y1="10" x2="${pad}" y2="${h - pad}" stroke="#cdd6e4"/>`;
+}
+
+function renderElasticity() {
+  const visible = salesData.slice(0, elast.months);
+  const reg = regress(visible);
+  const ciLo = reg.b - 1.96 * reg.se, ciHi = reg.b + 1.96 * reg.se;
+  const cost = calc().totalCost;
+  const pStar = optimalPrice(reg.b, cost);
+  const pStarLo = optimalPrice(ciLo, cost), pStarHi = optimalPrice(ciHi, cost);
+
+  document.getElementById("monthsLabel").textContent = `${elast.months}ヶ月分`;
+
+  // --- 統計サマリー ---
+  const ciWidth = isFinite(reg.se) ? (1.96 * reg.se * 2).toFixed(2) : "—";
+  let pStarText = pStar ? yen(round1000(pStar)) : "推定不能";
+  let pStarRange = (pStarLo && pStarHi)
+    ? `${yen(round1000(Math.min(pStarLo, pStarHi)))} 〜 ${yen(round1000(Math.max(pStarLo, pStarHi)))}`
+    : "区間が広すぎて確定できず";
+  const profitAtStar = pStar ? (pStar - cost) * predictQ(reg, pStar) : null;
+  document.getElementById("elastStats").innerHTML = `
+    <div class="stat"><div class="slabel">推定価格弾力性</div>
+      <div class="svalue">${reg.b.toFixed(2)}</div>
+      <div class="ssub">95%CI: ${ciLo.toFixed(2)} 〜 ${ciHi.toFixed(2)}</div></div>
+    <div class="stat"><div class="slabel">推定の不確実性（CI幅）</div>
+      <div class="svalue">±${(1.96 * reg.se).toFixed(2)}</div>
+      <div class="ssub">データが増えるほど縮小</div></div>
+    <div class="stat"><div class="slabel">利益最大化価格（推定）</div>
+      <div class="svalue">${pStarText}</div>
+      <div class="ssub">CI考慮: ${pStarRange}</div></div>
+    <div class="stat"><div class="slabel">最適価格での予測月間利益</div>
+      <div class="svalue">${profitAtStar ? yen(profitAtStar) : "—"}</div>
+      <div class="ssub">現在の総原価 ${yen(cost)} ベース</div></div>`;
+
+  // --- チャート1: 散布図 + 需要曲線 ---
+  const W = 460, H = 260, PAD = 44;
+  const ps = visible.map(d => d.p), qs = visible.map(d => d.q);
+  const pMin = Math.min(...ps) * 0.95, pMax = Math.max(...ps) * 1.05;
+  const qMax = Math.max(...qs) * 1.2;
+  const X = p => PAD + (p - pMin) / (pMax - pMin) * (W - PAD - 8);
+  const Y = q => (H - PAD) - q / qMax * (H - PAD - 10);
+
+  let band = "", line = "", upper = [], lower = [], mid = [];
+  for (let i = 0; i <= 40; i++) {
+    const p = pMin + (pMax - pMin) * i / 40;
+    mid.push(`${X(p)},${Y(predictQ(reg, p))}`);
+    upper.push(`${X(p)},${Y(predictQ(reg, p, ciHi))}`);
+    lower.push(`${X(p)},${Y(predictQ(reg, p, ciLo))}`);
+  }
+  band = `<polygon points="${upper.join(" ")} ${lower.slice().reverse().join(" ")}" fill="#1f5fbf" opacity="0.12"/>`;
+  line = `<polyline points="${mid.join(" ")}" fill="none" stroke="#1f5fbf" stroke-width="2"/>`;
+  const dots = visible.map(d => `<circle cx="${X(d.p)}" cy="${Y(d.q)}" r="3.5" fill="#1f5fbf" opacity="0.55"/>`).join("");
+  const xticks = [pMin, (pMin + pMax) / 2, pMax].map(p =>
+    `<text x="${X(p)}" y="${H - PAD + 16}" font-size="10" fill="#66758c" text-anchor="middle">${(p / 10000).toFixed(0)}万</text>`).join("");
+  const yticks = [0, qMax / 2, qMax].map(q =>
+    `<text x="${PAD - 6}" y="${Y(q) + 3}" font-size="10" fill="#66758c" text-anchor="end">${Math.round(q)}</text>`).join("");
+  const c1 = svgChart(`実績散布図と推定需要曲線（${elast.months}ヶ月分）`, W, H,
+    axis(W, H, PAD) + band + line + dots + xticks + yticks +
+    `<text x="${W / 2}" y="${H - 4}" font-size="10" fill="#66758c" text-anchor="middle">販売価格</text>
+     <text x="12" y="${H / 2}" font-size="10" fill="#66758c" text-anchor="middle" transform="rotate(-90 12 ${H / 2})">月販台数</text>`);
+
+  // --- チャート2: 推定値の収束（データ蓄積による学習） ---
+  let conv = [];
+  for (let k = 4; k <= elast.months; k++) {
+    const r = regress(salesData.slice(0, k));
+    conv.push({ k, b: r.b, lo: r.b - 1.96 * r.se, hi: r.b + 1.96 * r.se });
+  }
+  const bAll = conv.flatMap(c => [c.lo, c.hi, curModel().trueElast]);
+  const bMin = Math.max(Math.min(...bAll), -5), bMax = Math.min(Math.max(...bAll), 1);
+  const X2 = k => PAD + (k - 4) / Math.max(elast.months - 4, 1) * (W - PAD - 8);
+  const Y2 = b => 10 + (bMax - b) / (bMax - bMin) * (H - PAD - 10);
+  const clamp = b => Math.max(bMin, Math.min(bMax, b));
+  const up2 = conv.map(c => `${X2(c.k)},${Y2(clamp(c.hi))}`);
+  const lo2 = conv.map(c => `${X2(c.k)},${Y2(clamp(c.lo))}`);
+  const mid2 = conv.map(c => `${X2(c.k)},${Y2(clamp(c.b))}`);
+  const c2 = svgChart("弾力性推定値の収束 — データが増えるほど確信が持てる", W, H,
+    axis(W, H, PAD) +
+    `<polygon points="${up2.join(" ")} ${lo2.slice().reverse().join(" ")}" fill="#1f5fbf" opacity="0.12"/>
+     <polyline points="${mid2.join(" ")}" fill="none" stroke="#1f5fbf" stroke-width="2"/>
+     <line x1="${PAD}" y1="${Y2(curModel().trueElast)}" x2="${W - 8}" y2="${Y2(curModel().trueElast)}" stroke="#1f8a4c" stroke-dasharray="5 4" stroke-width="1.5"/>
+     <text x="${W - 12}" y="${Y2(curModel().trueElast) - 5}" font-size="10" fill="#1f8a4c" text-anchor="end">真の弾力性 ${curModel().trueElast}（シミュレーション設定値）</text>` +
+    [4, Math.round((4 + elast.months) / 2), elast.months].map(k =>
+      `<text x="${X2(k)}" y="${H - PAD + 16}" font-size="10" fill="#66758c" text-anchor="middle">${k}ヶ月</text>`).join("") +
+    [bMin, (bMin + bMax) / 2, bMax].map(b =>
+      `<text x="${PAD - 6}" y="${Y2(b) + 3}" font-size="10" fill="#66758c" text-anchor="end">${b.toFixed(1)}</text>`).join("") +
+    `<text x="${W / 2}" y="${H - 4}" font-size="10" fill="#66758c" text-anchor="middle">蓄積データ量</text>`);
+
+  // --- チャート3: 利益カーブと最適価格 ---
+  const pLo3 = cost * 1.02, pHi3 = pMax * 1.3;
+  let prof = [], profMax = 0;
+  for (let i = 0; i <= 60; i++) {
+    const p = pLo3 + (pHi3 - pLo3) * i / 60;
+    const v = (p - cost) * predictQ(reg, p);
+    prof.push({ p, v }); profMax = Math.max(profMax, v);
+  }
+  const X3 = p => PAD + (p - pLo3) / (pHi3 - pLo3) * (W - PAD - 8);
+  const Y3 = v => (H - PAD) - Math.max(v, 0) / (profMax * 1.1) * (H - PAD - 10);
+  const profLine = `<polyline points="${prof.map(d => `${X3(d.p)},${Y3(d.v)}`).join(" ")}" fill="none" stroke="#1f8a4c" stroke-width="2"/>`;
+  const starMark = pStar && pStar > pLo3 && pStar < pHi3
+    ? `<line x1="${X3(pStar)}" y1="10" x2="${X3(pStar)}" y2="${H - PAD}" stroke="#c2410c" stroke-dasharray="4 3"/>
+       <text x="${X3(pStar)}" y="22" font-size="10" fill="#c2410c" text-anchor="middle">最適 ${(pStar / 10000).toFixed(0)}万円</text>` : "";
+  const curPrice = calc().prices[state.method];
+  const curMark = curPrice > pLo3 && curPrice < pHi3
+    ? `<line x1="${X3(curPrice)}" y1="10" x2="${X3(curPrice)}" y2="${H - PAD}" stroke="#1f5fbf" stroke-dasharray="2 3"/>
+       <text x="${X3(curPrice)}" y="36" font-size="10" fill="#1f5fbf" text-anchor="middle">現在設定 ${(curPrice / 10000).toFixed(0)}万円</text>` : "";
+  const c3 = svgChart("月間利益カーブ（推定需要 × 現在の総原価）", W, H,
+    axis(W, H, PAD) + profLine + starMark + curMark +
+    [pLo3, (pLo3 + pHi3) / 2, pHi3].map(p =>
+      `<text x="${X3(p)}" y="${H - PAD + 16}" font-size="10" fill="#66758c" text-anchor="middle">${(p / 10000).toFixed(0)}万</text>`).join("") +
+    `<text x="${W / 2}" y="${H - 4}" font-size="10" fill="#66758c" text-anchor="middle">販売価格</text>`);
+
+  document.getElementById("elastCharts").innerHTML = c1 + c2 + c3;
+  document.getElementById("elastNote").textContent =
+    `※ 実績データはシミュレーション生成（真の弾力性 ${curModel().trueElast}、観測ノイズあり）。実運用では市場の月次販売実績を取り込む想定です。` +
+    ` 現在 ${elast.months}ヶ月分のデータで弾力性は ${reg.b.toFixed(2)}±${(1.96 * reg.se).toFixed(2)} と推定され、` +
+    (pStar ? `利益最大化価格は ${yen(round1000(pStar))} 付近と見込まれます。` : `まだ最適価格を確定できる精度がありません。`);
+}
+
+// ===== 構成価値モデル =====
+// 需要: q = q0 * exp((V - p) / sigma)  … 価値余剰が大きいほど売れる
+// 価格弾力性は -p/sigma（車種ごとの想定弾力性とおおむね整合）
+const predictDemand = (p, V) => curModel().q0 * Math.exp((V - p) / curModel().sigma);
+
+function configMetrics(gradeId, selectedIds, price) {
+  const grade = curGrades().find(g => g.id === gradeId);
+  let cost = grade.cost, value = grade.value;
+  selectedIds.forEach(id => { const o = CUR_OPTS.find(o => o.id === id); if (o) { cost += o.cost; value += o.value; } });
+  const totalCost = cost * (1 + INDIRECT_RATE);
+  const q = predictDemand(price, value);
+  return { cost, value, totalCost, q, profit: (price - totalCost) * q };
+}
+
+// 同等のオプション予算で価値余剰を最大化する構成（貪欲法）
+function bestConfigForBudget(budget) {
+  const conflict = (o, chosen) =>
+    (o.excludes || []).some(e => chosen.has(e)) ||
+    [...chosen].some(id => ((CUR_OPTS.find(x => x.id === id).excludes) || []).includes(o.id));
+  const chosen = new Set(); let costSum = 0;
+  CUR_OPTS.filter(isAvailable)
+    .slice().sort((a, b) => (b.value - b.cost) - (a.value - a.cost))
+    .forEach(o => {
+      if (o.value - o.cost <= 0) return;
+      if (conflict(o, chosen)) return;
+      if (costSum + o.cost <= budget + 5000) { chosen.add(o.id); costSum += o.cost; }
+    });
+  return chosen;
+}
+
+function renderValueAnalysis() {
+  const r = calc();
+  const price = r.prices[state.method];
+  const cur = configMetrics(state.grade, state.selected, price);
+  const surplus = cur.value - price;
+
+  // --- サマリー ---
+  document.getElementById("valueStats").innerHTML = `
+    <div class="stat"><div class="slabel">構成の顧客価値合計</div>
+      <div class="svalue">${yen(cur.value)}</div>
+      <div class="ssub">グレード + 選択オプションのWTP</div></div>
+    <div class="stat"><div class="slabel">価値余剰（価値 − 価格）</div>
+      <div class="svalue" style="color:${surplus >= 0 ? "var(--ok)" : "var(--warn)"}">${yen(surplus)}</div>
+      <div class="ssub">プラスが大きいほど売れる</div></div>
+    <div class="stat"><div class="slabel">予測月販台数</div>
+      <div class="svalue">${Math.round(cur.q)} 台</div>
+      <div class="ssub">現在価格 ${yen(price)} にて</div></div>
+    <div class="stat"><div class="slabel">予測月間利益</div>
+      <div class="svalue">${yen(cur.profit)}</div>
+      <div class="ssub">(価格 − 総原価) × 台数</div></div>`;
+
+  // --- チャート: 原価 vs 顧客価値マップ ---
+  const W = 460, H = 300, PAD = 44;
+  const maxAx = Math.max(...CUR_OPTS.map(o => Math.max(o.cost, o.value))) * 1.15;
+  const X = v => PAD + v / maxAx * (W - PAD - 8);
+  const Y = v => (H - PAD) - v / maxAx * (H - PAD - 14);
+  const dots = CUR_OPTS.map(o => {
+    const sel = state.selected.has(o.id);
+    const good = o.value >= o.cost;
+    return `<circle cx="${X(o.cost)}" cy="${Y(o.value)}" r="${sel ? 6 : 4}"
+        fill="${good ? "#1f8a4c" : "#c2410c"}" opacity="${sel ? 0.95 : 0.45}"
+        stroke="${sel ? "#1a2433" : "none"}" stroke-width="1.5"/>
+      <text x="${X(o.cost) + 7}" y="${Y(o.value) + 3}" font-size="8.5" fill="#66758c">${o.name}</text>`;
+  }).join("");
+  const ticks = [0, maxAx / 2, maxAx].map(v =>
+    `<text x="${X(v)}" y="${H - PAD + 14}" font-size="9" fill="#66758c" text-anchor="middle">${(v / 10000).toFixed(0)}万</text>
+     <text x="${PAD - 5}" y="${Y(v) + 3}" font-size="9" fill="#66758c" text-anchor="end">${(v / 10000).toFixed(0)}万</text>`).join("");
+  const cMap = svgChart("パーツ別 原価 vs 顧客価値マップ（対角線より上＝載せ得な装備）", W, H,
+    axis(W, H, PAD) +
+    `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(maxAx)}" y2="${Y(maxAx)}" stroke="#9bb8e8" stroke-dasharray="5 4"/>
+     <text x="${X(maxAx * 0.62)}" y="${Y(maxAx * 0.62) - 8}" font-size="9" fill="#9bb8e8" transform="rotate(-37 ${X(maxAx * 0.62)} ${Y(maxAx * 0.62)})">価値 = 原価</text>` +
+    dots + ticks +
+    `<text x="${W / 2}" y="${H - 4}" font-size="10" fill="#66758c" text-anchor="middle">原価</text>
+     <text x="12" y="${H / 2}" font-size="10" fill="#66758c" text-anchor="middle" transform="rotate(-90 12 ${H / 2})">顧客価値（WTP）</text>`);
+
+  // --- チャート: 価値余剰 → 需要カーブ ---
+  const sLo = -400000, sHi = 600000;
+  const Xs = s => PAD + (s - sLo) / (sHi - sLo) * (W - PAD - 8);
+  const qAt = s => predictDemand(0, s); // q は余剰のみで決まる
+  const qHi = qAt(sHi) * 1.1;
+  const Ys = q => (H - PAD) - q / qHi * (H - PAD - 14);
+  let pts = [];
+  for (let i = 0; i <= 50; i++) { const s = sLo + (sHi - sLo) * i / 50; pts.push(`${Xs(s)},${Ys(qAt(s))}`); }
+  const cDemand = svgChart("価値余剰と販売台数の関係（需要モデル）", W, H,
+    axis(W, H, PAD) +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="#1f5fbf" stroke-width="2"/>
+     <line x1="${Xs(0)}" y1="14" x2="${Xs(0)}" y2="${H - PAD}" stroke="#cdd6e4" stroke-dasharray="3 3"/>
+     <circle cx="${Xs(Math.max(sLo, Math.min(sHi, surplus)))}" cy="${Ys(qAt(Math.max(sLo, Math.min(sHi, surplus))))}" r="6" fill="#c2410c"/>
+     <text x="${Xs(Math.max(sLo, Math.min(sHi, surplus)))}" y="${Ys(qAt(Math.max(sLo, Math.min(sHi, surplus)))) - 10}" font-size="10" fill="#c2410c" text-anchor="middle">現在の構成</text>` +
+    [sLo, 0, sHi].map(s => `<text x="${Xs(s)}" y="${H - PAD + 14}" font-size="9" fill="#66758c" text-anchor="middle">${s >= 0 ? "+" : ""}${(s / 10000).toFixed(0)}万</text>`).join("") +
+    `<text x="${W / 2}" y="${H - 4}" font-size="10" fill="#66758c" text-anchor="middle">価値余剰（価値 − 価格）</text>
+     <text x="12" y="${H / 2}" font-size="10" fill="#66758c" text-anchor="middle" transform="rotate(-90 12 ${H / 2})">月販台数</text>`);
+
+  document.getElementById("valueCharts").innerHTML = cMap + cDemand;
+
+  // --- 同一価格での構成比較 ---
+  const budget = cur.cost - curGrades().find(g => g.id === state.grade).cost; // 現構成のオプション原価
+  const alt = bestConfigForBudget(budget);
+  const rows = [
+    ["現在の構成", configMetrics(state.grade, state.selected, price), `オプション${state.selected.size}件`],
+    ["価値効率の良い構成（同等オプション予算）", configMetrics(state.grade, alt, price),
+      [...alt].map(id => CUR_OPTS.find(o => o.id === id).name).join("、") || "（予算内に載せ得な装備なし）"],
+    ["装備なし（グレードのみ）", configMetrics(state.grade, new Set(), price), "—"],
+  ];
+  const qMaxRow = Math.max(...rows.map(([, m]) => m.q));
+  document.getElementById("configCompare").innerHTML =
+    `<tr><th>同じ価格 ${yen(price)} で比べた場合</th><th>原価</th><th>顧客価値</th><th>予測台数</th><th>予測月間利益</th></tr>` +
+    rows.map(([label, m, detail], i) => `
+      <tr class="${i === 0 ? "current" : ""}">
+        <td>${label}<br><span style="font-size:10px;color:var(--sub)">${detail}</span></td>
+        <td>${yen(m.totalCost)}</td><td>${yen(m.value)}</td>
+        <td><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
+          <div style="height:10px;width:${(m.q / qMaxRow * 70).toFixed(0)}px;background:#1f5fbf;border-radius:3px"></div>
+          ${Math.round(m.q)}台</div></td>
+        <td class="${m.profit >= 0 ? "profit-pos" : "profit-warn"}">${yen(m.profit)}</td>
+      </tr>`).join("");
+
+  const diff = rows[1][1].profit - rows[0][1].profit;
+  document.getElementById("valueNote").textContent =
+    `※ 顧客価値（WTP）はダミー値。実運用ではコンジョイント調査や、装備構成つき販売実績の回帰（ヘドニック分析）でパーツ別価値を推定します。` +
+    (Math.abs(diff) > 1000 ? ` 同じ価格・ほぼ同じ原価でも、構成の組み替えで月間利益が ${yen(Math.abs(diff))} ${diff > 0 ? "増える" : "減る"}余地があります。` : "") +
+    ` 装備を増やすと台数は伸びる一方で1台あたり利益は薄くなるため、最適な装備量は価格との同時最適化で決まります。`;
+}
+
+const _update = update;
+update = function() { _update(); if (salesData.length) renderElasticity(); renderValueAnalysis(); };
+
+rebuildOptions();
+genData();
+renderModels(); renderGrades(); renderOptions(); update();
+</script>
+</body>
+</html>
